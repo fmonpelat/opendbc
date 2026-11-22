@@ -92,6 +92,8 @@ class CarController(CarControllerBase):
           accel=accel,
           active=CC.longActive,
           standstill=standstill,
+          # while stopping keep the default curve, so a small positive request sends no gas
+          gas_lookup=CarControllerParams.GAS_LOOKUP_DEFAULT if standstill else self.params.GAS_LOOKUP,
         ))
 
     if self.frame % 5 == 0: # 20 Hz

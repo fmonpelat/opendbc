@@ -43,7 +43,7 @@ def create_steer_command(packer, CAN: CanBus, camera_stock_values, steer: float,
   return packer.make_can_msg("STEER_CMD", CAN.main, values)
 
 
-def create_longitudinal_command(packer, CAN, longitudinal_stock_values, accel, active, standstill):
+def create_longitudinal_command(packer, CAN, longitudinal_stock_values, accel, active, standstill, gas_lookup):
   values = {s: longitudinal_stock_values[s] for s in [
     "BYPASSME_1",
     "SPEED_REAL",
@@ -70,8 +70,7 @@ def create_longitudinal_command(packer, CAN, longitudinal_stock_values, accel, a
   elif active:
     brake_or_gas = 12
     brake_cmd = 0
-    # accel_cmd = accel * 4577
-    accel_cmd = np.interp(accel, [0.25, 1], [0, 4577])
+    accel_cmd = np.interp(accel, *gas_lookup)
     standstill1 = 0
     standstill2 = 4 # 3 "active" 4 "inactive"
     standstill3 = 1 # 0 "active" 1 "inactive"
