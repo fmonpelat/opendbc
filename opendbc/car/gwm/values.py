@@ -15,12 +15,30 @@ class CarControllerParams:
   ACCEL_MIN = -3.5
   GAS_LOOKUP_DEFAULT = ([0.25, 1.], [0, 4577])  # (request as a fraction of ACCEL_MAX, GAS_CMD)
 
+  # Jolion gas and brake, copied from the stock camera ACC (0x143 in 30 routes, 31.6 min). GAS_CMD for each accel and speed:
+  # measured up to 0.5-0.75 m/s^2, above that it follows the ~1200 GAS per m/s^2 slope up to 1750 (stock max 1748)
+  JOLION_GAS_SPEED_BP = [4.2, 12.5, 20.8, 30.6]  # m/s (15, 45, 75, 110 km/h)
+  JOLION_GAS_ACCEL_BP = [0., 0.1, 0.25, 0.5, 1.0, 1.5]  # m/s^2
+  JOLION_GAS_V = [
+    [0, 80, 215, 620, 1150, 1700],
+    [0, 95, 330, 625, 1225, 1750],
+    [0, 245, 435, 735, 1335, 1750],
+    [150, 400, 550, 850, 1450, 1750],
+  ]
+  JOLION_GAS_RATE_UP = 1400  # GAS_CMD per second, stock launch ramp
+  JOLION_GAS_RATE_DOWN = 9000  # GAS_CMD per second, stock p99
+  JOLION_NEUTRAL_TIME = 0.24  # s with neither gas nor brake between them, stock median
+  JOLION_GAS_ENTER = 0.1  # m/s^2, leave neutral to gas above this
+  JOLION_GAS_EXIT = -0.05  # m/s^2, fade the gas out below this
+  JOLION_BRAKE_ENTER = -0.1  # m/s^2, leave neutral to brake below this
+  JOLION_BRAKE_EXIT = 0.  # m/s^2, release the brake above this
+  JOLION_BRAKE_NOW = -0.5  # m/s^2, a firmer request brakes at once, without the pause
+
   def __init__(self, CP: CarParams):
     self.STEER_ERROR_MAX = 80
     self.STEER_MAX = 253
     self.STEER_DELTA_UP = 4
     self.STEER_DELTA_DOWN = 6
-    self.GAS_LOOKUP = self.GAS_LOOKUP_DEFAULT
     if CP.carFingerprint == CAR.GWM_HAVAL_JOLION_HEV:
       # The stock camera LKA commands up to +-300, but the EPS stops applying any openpilot command above ~253 (routes
       # 000001ea-ed, 000001fe), so the cap stays at 253. Rates follow the stock LKA, measured per 50 Hz frame: up p99 5-9
@@ -28,10 +46,6 @@ class CarControllerParams:
       # limit of test_lateral_limits (2.81 m/s^3)
       self.STEER_DELTA_UP = 7
       self.STEER_DELTA_DOWN = 10
-      # The default curve sends no gas below 0.5 m/s^2 and is ~3x too steep above it, which made the longitudinal hunt
-      # (route 0000020b). Up to 0.5 m/s^2 this follows that route at 90-130 km/h (GAS_CMD = 1043 * accel + 141); stock ACC
-      # holds speed with GAS_CMD 100-200. From 1 m/s^2 it keeps the default values: the logs have almost no data there
-      self.GAS_LOOKUP = ([0., 0.05, 0.125, 0.25, 0.5, 1.], [100, 245, 400, 660, 1526, 4577])
 
 class GwmSafetyFlags(IntFlag):
   LONG_CONTROL = 1
