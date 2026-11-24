@@ -42,7 +42,7 @@ def create_steer_command(packer, CAN: CanBus, camera_stock_values, steer: float,
   return packer.make_can_msg("STEER_CMD", CAN.main, values)
 
 
-def create_longitudinal_command(packer, CAN, longitudinal_stock_values, accel, gas, active, standstill):
+def create_longitudinal_command(packer, CAN, longitudinal_stock_values, accel, gas, active, standstill, brake_mode_flags=False):
   values = {s: longitudinal_stock_values[s] for s in [
     "BYPASSME_1",
     "SPEED_REAL",
@@ -64,8 +64,9 @@ def create_longitudinal_command(packer, CAN, longitudinal_stock_values, accel, g
     brake_cmd = (accel * (107 - 41)) - 41
     accel_cmd = 0
     standstill1 = 1 if standstill else 0
-    standstill2 = 3 if standstill else 4 # 3 "active" 4 "inactive"
-    standstill3 = 0 if standstill else 1 # 0 "active" 1 "inactive"
+    # Jolion: 3 and 0 mark brake mode, also while rolling. With the gas flags (4 and 1) the car keeps reading GAS_CMD 0 as ~3% pedal
+    standstill2 = 3 if standstill or brake_mode_flags else 4 # 3 "active" 4 "inactive"
+    standstill3 = 0 if standstill or brake_mode_flags else 1 # 0 "active" 1 "inactive"
   elif active:
     brake_or_gas = 12
     brake_cmd = 0

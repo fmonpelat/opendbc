@@ -152,6 +152,7 @@ class CarController(CarControllerBase):
           gas=gas,
           active=CC.longActive,
           standstill=standstill,
+          brake_mode_flags=self.CP.carFingerprint == CAR.GWM_HAVAL_JOLION_HEV,
         ))
 
     if self.frame % 5 == 0: # 20 Hz
