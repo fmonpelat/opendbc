@@ -14,7 +14,8 @@ MAX_USER_TORQUE = 100  # 1.0 Nm
 class JolionGasBrake:
   """Gas and brake arbitration copied from the stock ACC, which never jumps between them: the gas fades out, nothing is
   requested for ~0.24 s and then the brake starts (135 of 135 transitions in 30 routes). The stock idle value (GAS_CMD -192)
-  is outside the panda limits, so the pause sends GAS_CMD 0. A firm brake request skips the pause."""
+  is outside the panda limits, so the pause sends GAS_CMD 0. A firm brake request skips the pause, and so does leaving a
+  stop, where the brake is only holding the car."""
   GAS, NEUTRAL, BRAKE = range(3)
 
   def __init__(self):
@@ -42,7 +43,10 @@ class JolionGasBrake:
     if accel < P.JOLION_BRAKE_NOW or (stopping and accel < 0):
       self.state, self.gas = self.BRAKE, 0.
     elif self.state == self.BRAKE and accel >= P.JOLION_BRAKE_EXIT:
-      self.state, self.neutral_time = self.NEUTRAL, 0.
+      launching = v_ego < P.JOLION_LAUNCH_SPEED
+      self.state, self.neutral_time = self.NEUTRAL, P.JOLION_NEUTRAL_TIME if launching else 0.
+      if launching and accel > P.JOLION_GAS_ENTER and not stopping:
+        self.state = self.GAS
     elif self.state == self.NEUTRAL:
       self.neutral_time += dt
       if self.neutral_time >= P.JOLION_NEUTRAL_TIME:

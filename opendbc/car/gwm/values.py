@@ -28,6 +28,7 @@ class CarControllerParams:
   JOLION_GAS_RATE_UP = 1400  # GAS_CMD per second, stock launch ramp
   JOLION_GAS_RATE_DOWN = 9000  # GAS_CMD per second, stock p99
   JOLION_NEUTRAL_TIME = 0.24  # s with neither gas nor brake between them, stock median
+  JOLION_LAUNCH_SPEED = 0.3  # m/s, below this leaving the brake skips the neutral pause
   JOLION_GAS_ENTER = 0.1  # m/s^2, leave neutral to gas above this
   JOLION_GAS_EXIT = -0.05  # m/s^2, fade the gas out below this
   JOLION_BRAKE_ENTER = -0.1  # m/s^2, leave neutral to brake below this
