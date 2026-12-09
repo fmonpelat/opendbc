@@ -17,10 +17,7 @@
 #define GWM_MAIN_BUS 0U
 #define GWM_CAMERA_BUS  2U
 
-static bool gwm_pcm_cruise_enabled = false;
-static bool gwm_jolion = false;
-static bool gwm_stalk_main_on = false;   // armed by CRUISEMAIN_ON, cleared by CRUISEMAIN_OFF
-static bool gwm_camera_mode_on = false;  // Jolion: camera in ACC or TJA mode (0x2AB ADAS_MODE_ON)
+// state is in SafetyState (safety.gwm_*) and the Jolion flag in the setup (safety_setup.gwm_jolion), so each redundant copy keeps its own
 
 static uint8_t gwm_get_counter(const CANPacket_t *msg) {
   uint8_t cnt = 0;
@@ -72,7 +69,7 @@ static void gwm_rx_hook(const CANPacket_t *msg) {
   if (msg->bus == GWM_MAIN_BUS) {
     // GAS_POSITION
     if (msg->addr == GWM_GAS) {
-      gas_pressed = msg->data[9] > 0U;
+      safety.gas_pressed = msg->data[9] > 0U;
     }
 
     if (msg->addr == GWM_SPEED) {
@@ -81,60 +78,60 @@ static void gwm_rx_hook(const CANPacket_t *msg) {
       uint32_t rl = ((msg->data[41] << 8) | msg->data[42]) & 0x1FFFU;
       uint32_t rr = ((msg->data[43] << 8) | msg->data[44]) & 0x1FFFU;
       float speed = (float)((fr + rr + rl + fl) / 4.0f * 0.05924739 * KPH_TO_MS);
-      vehicle_moving = speed > 0.0f;
+      safety.vehicle_moving = speed > 0.0f;
       UPDATE_VEHICLE_SPEED(speed);
     }
 
     if (msg->addr == GWM_BRAKE) {
-      brake_pressed = GET_BIT(msg, 11U);
+      safety.brake_pressed = GET_BIT(msg, 11U);
     }
 
     if (msg->addr == GWM_RX_STEER_RELATED) {
       int torque_meas_new = ((msg->data[5] & 0x7U) << 8) | (msg->data[6]);
       torque_meas_new = to_signed(torque_meas_new, 11) + 548;
-      update_sample(&torque_meas, torque_meas_new);
+      update_sample(&safety.torque_meas, torque_meas_new);
 
       // increase torque_meas by 1 to be conservative on rounding
-      torque_meas.min--;
-      torque_meas.max++;
+      safety.torque_meas.min--;
+      safety.torque_meas.max++;
     }
 
     // state machine to enter and exit controls for button enabling
     if (msg->addr == GWM_ADAS_ACTIVATION) {
       bool cruise_button = GET_BIT(msg, 53U);
       // CRUISEMAIN_ON button (bit 53): rising edge arms ACC main
-      if (cruise_button && !cruise_button_prev) {
-        gwm_stalk_main_on = true;
+      if (cruise_button && (safety.cruise_button_prev == 0U)) {
+        safety.gwm_stalk_main_on = true;
       }
       // CRUISEMAIN_OFF button (bit 52): disarms ACC main and exits controls
       bool cancel_button = GET_BIT(msg, 52U);
       if (cancel_button) {
-        gwm_stalk_main_on = false;
+        safety.gwm_stalk_main_on = false;
       }
       // Jolion: every ON/OFF press sends the same CRUISEMAIN_ON pulse and cycles the camera ACC -> TJA -> OFF, so the
       // stalk alone cannot tell OFF; the camera's mode drops ACC main there and raises it again on the next press
-      acc_main_on = gwm_stalk_main_on && (!gwm_jolion || gwm_camera_mode_on);
+      safety.acc_main_on = safety.gwm_stalk_main_on && (!safety_setup.gwm_jolion || safety.gwm_camera_mode_on);
 
-      if (acc_main_on) {
+      if (safety.acc_main_on) {
         bool activation_button = GET_BIT(msg, 50U);
         activation_button |= GET_BIT(msg, 51U);
         if (activation_button) {
-          gwm_pcm_cruise_enabled = true;
+          safety.gwm_pcm_cruise_enabled = true;
         }
       } else {
-        gwm_pcm_cruise_enabled = false;
+        safety.gwm_pcm_cruise_enabled = false;
       }
-      if (brake_pressed) {
-        gwm_pcm_cruise_enabled = false;
+      if (safety.brake_pressed) {
+        safety.gwm_pcm_cruise_enabled = false;
       }
-      pcm_cruise_check(gwm_pcm_cruise_enabled);
-      cruise_button_prev =  cruise_button ? 1 : 0;
+      pcm_cruise_check(safety.gwm_pcm_cruise_enabled);
+      safety.cruise_button_prev = cruise_button ? 1U : 0U;
     }
   }
 
   // Jolion: camera mode, ADAS_MODE_ON (bit 145): 1 in ACC and TJA, 0 in OFF
   if ((msg->bus == GWM_CAMERA_BUS) && (msg->addr == GWM_CRUISE)) {
-    gwm_camera_mode_on = GET_BIT(msg, 145U);
+    safety.gwm_camera_mode_on = GET_BIT(msg, 145U);
   }
 }
 
@@ -212,12 +209,9 @@ static safety_config gwm_init(uint16_t param) {
     {.msg = {{GWM_HUD, GWM_CAMERA_BUS, 64, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}}, // HUD and dashboard
   };
 
-  gwm_pcm_cruise_enabled = false;
-  gwm_stalk_main_on = false;
-  gwm_camera_mode_on = false;
-
+  // safety.gwm_* start at false: set_hooks_copy resets the state before calling init
   const uint16_t FLAG_GWM_JOLION = 2U;
-  gwm_jolion = GET_FLAG(param, FLAG_GWM_JOLION);
+  safety_setup.gwm_jolion = GET_FLAG(param, FLAG_GWM_JOLION);
 
   bool gwm_longitudinal = false;
   #ifdef ALLOW_DEBUG

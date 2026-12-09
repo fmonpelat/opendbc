@@ -30,23 +30,19 @@ class RadarInterface(RadarInterfaceBase):
       self.rcp_speed = CANParser(DBC[CP.carFingerprint][Bus.pt], [("WHEEL_SPEEDS", 50)], can_bus.offset)
 
   def update(self, can_strings):
-    if self.rcp is None:
-      return super().update(None)
+    # the wheel speeds parser runs on every update; the base class accumulates the camera msgs and calls _update
+    # once the trigger msg (0x2B8) arrived
+    if self.rcp_speed is not None:
+      self.rcp_speed.update(can_strings)
+    return super().update(can_strings)
 
-    self.rcp_speed.update(can_strings)
-    vls = self.rcp.update(can_strings)
-    self.updated_messages.update(vls)
-
-    if self.trigger_msg not in self.updated_messages:
-      return None
-    self.updated_messages.clear()
-
+  def _update(self, rcp, updated_messages):
     ret = structs.RadarData()
-    if not self.rcp.can_valid or not self.rcp_speed.can_valid:
+    if not rcp.can_valid or not self.rcp_speed.can_valid:
       ret.errors.canError = True
       return ret
 
-    msg = self.rcp.vl[LEAD_MSG]
+    msg = rcp.vl[LEAD_MSG]
     if msg["LEAD_STATE"] in VALID_LEAD_STATES:
       if not self.lead_present:
         # a new target gets a new track id, so radard never merges two different cars

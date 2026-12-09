@@ -7,7 +7,6 @@ from opendbc.car.structs import CarParams
 import opendbc.safety.tests.common as common
 from opendbc.safety.tests.libsafety import libsafety_py
 from opendbc.safety.tests.common import CANPackerSafety
-from opendbc.car.gwm.gwmcan import checksum as _checksum
 
 
 opendbc = "gwm_haval_h6_mk3_generated"
@@ -29,18 +28,6 @@ def get_signal_range(signal):
   physical_min = min_val * signal.factor + signal.offset
 
   return physical_min, physical_max
-
-
-def checksum(msg):
-  addr, dat, bus = msg
-  ret = bytearray(dat)
-
-  if addr == 0xA1: # STEER_AND_AP_STALK
-    ret[0] = _checksum(ret[1:], 0x2D)
-  elif addr == 0x13B: # WHEEL_SPEEDS
-    ret[0] = _checksum(ret[1:8], 0x7F)
-
-  return addr, ret, bus
 
 
 class TestGwmSafety(common.CarSafetyTest, common.MotorTorqueSteeringSafetyTest, common.LongitudinalGasBrakeSafetyTest):
@@ -82,7 +69,7 @@ class TestGwmSafety(common.CarSafetyTest, common.MotorTorqueSteeringSafetyTest, 
 
   def _speed_msg(self, speed):
     values = {f"{pos}_WHEEL_SPEED": speed * 1.0 for pos in ["FRONT_LEFT", "FRONT_RIGHT", "REAR_LEFT", "REAR_RIGHT"]}
-    return self.packer.make_can_msg_safety("WHEEL_SPEEDS", 0, values, fix_checksum=checksum)
+    return self.packer.make_can_msg_safety("WHEEL_SPEEDS", 0, values)
 
   def _buttons_msg(self, main_on=False, main_off=False, set_minus=False, res_plus=False):
     # Jolion steering wheel buttons on STEER_AND_AP_STALK (0xA1)
@@ -92,7 +79,7 @@ class TestGwmSafety(common.CarSafetyTest, common.MotorTorqueSteeringSafetyTest, 
       "AP_DECREASE_SPEED_COMMAND": set_minus,
       "AP_INCREASE_SPEED_COMMAND": res_plus,
     }
-    return self.packer.make_can_msg_safety("STEER_AND_AP_STALK", 0, values, fix_checksum=checksum)
+    return self.packer.make_can_msg_safety("STEER_AND_AP_STALK", 0, values)
 
   def _camera_mode_msg(self, on):
     # camera ACC message (0x2AB): ADAS_MODE_ON is 1 in ACC and TJA modes, 0 in OFF
@@ -189,6 +176,11 @@ class TestGwmJolionSafety(TestGwmSafety):
     self.safety.set_safety_hooks(CarParams.SafetyModel.gwm, GwmSafetyFlags.LONG_CONTROL | GwmSafetyFlags.JOLION)
     self.safety.init_tests()
     self._rx(self._camera_mode_msg(True))
+
+  def test_rx_checks_unused_msgs(self):
+    # setUp already received the camera mode msg, and the base test expects no RX check to have seen a msg yet
+    self._reset_safety_hooks()
+    super().test_rx_checks_unused_msgs()
 
   def test_camera_off_drops_main_and_controls(self):
     # third ON/OFF press: the stalk sends the same CRUISEMAIN_ON pulse, only the camera mode tells OFF

@@ -171,6 +171,13 @@ def checksum(data, xor_output):
   return crc ^ xor_output
 
 
+def gwm_checksum(address: int, sig, d: bytearray) -> int:
+  # DBC checksum for the CRC_X<xor> signals: CRC-8 (poly 0x1D) over the 7 bytes after the checksum byte, xor'd with the
+  # value in the signal's name, as the safety's gwm_compute_checksum does for 0xA1 (CRC_X2D) and 0x13B (CRC_X7F)
+  start = sig.msb // 8 + 1
+  return checksum(d[start:start + 7], int(sig.name[-2:], 16))
+
+
 def gwm_basic_chksum_for_0x12B(d: bytearray) -> int:
   invert_direction = d[12] >> 7 & 0x1
   counter = d[15] & 0xF
